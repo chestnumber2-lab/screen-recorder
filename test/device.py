@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Drives the real app on a connected phone or emulator and checks the videos it makes.
+Needs adb and ffmpeg. Usage: test/device.py ScreenRecorder.apk Tone.apk"""
+import json, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = 'io.github.chestnumber2lab.screenrecorder'
+TILE = f'{PKG}/.RecorderTile'
+DIR = '/sdcard/Movies/Screen Recorder'
+OUT = 'test/out'
+os.makedirs(OUT, exist_ok=True)
+
+
+def adb(*a, binary=False):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=90)
+    return r.stdout if binary else (r.stdout + r.stderr).decode(errors='replace')
+
+
+def sh(cmd): return adb('shell', cmd)
+
+
+def shot(name):
+    with open(f'{OUT}/{name}.png', 'wb') as f: f.write(adb('exec-out', 'screencap', '-p', binary=True))
+
+
+def nodes():
+    # The counter in the test app never idles, so uiautomator can need several tries.
+    for _ in range(4):
+        sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml')
+        x = sh('cat /sdcard/ui.xml')
+        if '<hierarchy' in x: return list(ET.fromstring(x[x.index('<?xml'):]).iter('node'))
+        time.sleep(0.5)
+    return []
+
+
+def tap(pattern, wait=15):
+    end = time.time() + wait
+    seen = []
+    while time.time() < end:
+        for n in nodes():
+            for s in (n.get('text'), n.get('content-desc')):
+                if s: seen.append(s)
+                if s and re.fullmatch(pattern, s, re.I):
+                    x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+                    sh(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
+                    return time.time()
+        time.sleep(0.3)
+    shot('missing')
+    raise SystemExit(f'FAIL: no "{pattern}" on screen. Saw: {sorted(set(seen))}')
+
+
+def app():
+    sh(f'am start -W -n {PKG}/.MainActivity')
+    time.sleep(0.8)
+
+
+def consent(): return tap(r'start now|start|share screen|start recording')
+
+
+def tone():
+    sh('am start -n tone/.ToneActivity')
+
+
+def files(): return set(l for l in sh(f'ls "{DIR}"').splitlines() if l.endswith('.mp4') and not l.startswith('.'))
+
+
+def new_file(before, name):
+    for _ in range(40):
+        f = files() - before
+        if f: break
+        time.sleep(0.5)
+    else: raise SystemExit(f'FAIL {name}: no video saved')
+    adb('pull', f'{DIR}/{f.pop()}', f'{OUT}/{name}.mp4')
+    return f'{OUT}/{name}.mp4'
+
+
+def check(path, name, lo, hi, sound):
+    p = json.loads(subprocess.check_output(
+        ['ffprobe', '-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', path]))
+    st = {s['codec_type']: s for s in p['streams']}
+    v = st['video']; dur = float(v['duration'])
+    err = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'null', '-'], capture_output=True).stderr.decode()
+    times = [float(x) for x in subprocess.check_output(
+        ['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', path]
+    ).decode().replace(',', '').split()]
+    gap = max([b - a for a, b in zip(times, times[1:])] or [0])
+    print(f"{name}: {v['width']}x{v['height']} {dur:.1f}s frames={v['nb_read_frames']} longest gap {gap:.2f}s "
+          f"streams={sorted(st)} audio={st.get('audio', {}).get('duration')}")
+    bad = []
+    if err: bad.append('decode errors: ' + err[:300])
+    if not lo <= dur <= hi: bad.append(f'length {dur:.1f}s, expected {lo:.1f} to {hi:.1f}')
+    if bool(sound) != ('audio' in st): bad.append('wrong tracks')
+    if 'audio' in st:
+        if abs(float(st['audio']['duration']) - dur) > 0.4: bad.append('sound and picture differ in length')
+        if sound == 'tone':
+            vol = {}
+            for label, f in (('all', 'anull'), ('1kHz', 'bandpass=f=1000:width_type=h:w=60')):
+                e = subprocess.run(['ffmpeg', '-i', path, '-af', f + ',volumedetect', '-vn', '-f', 'null', '-'],
+                                   capture_output=True).stderr.decode()
+                vol[label] = float(re.search(r'mean_volume: ([-\d.]+)', e)[1])
+            print('  volume', vol)
+            if vol['1kHz'] < -40 or vol['all'] - vol['1kHz'] > 6: bad.append('phone sound missing')
+    if bad: raise SystemExit(f'FAIL {name}: ' + '; '.join(bad))
+
+
+def record_from_app(sound, name, pause):
+    before = files()
+    app(); tap(sound); time.sleep(0.4)
+    if pause: shot('1-idle')
+    tap('start recording')
+    t0 = consent()
+    time.sleep(1.6)
+    if pause: shot('2-countdown')
+    tone()
+    time.sleep(6)
+    if pause:
+        app(); shot('3-recording')
+        p = tap('pause'); time.sleep(6); shot('4-paused'); r = tap('resume')
+        tone(); time.sleep(3)
+        sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('5-notification')
+        sh('cmd statusbar collapse')
+    app()
+    t1 = tap('stop recording')
+    length = t1 - t0 - (r - p if pause else 0)
+    path = new_file(before, name)
+    # countdown takes about 3.6 s after consent; taps have a little delay
+    check(path, name, length - 6.5, length - 2.5, None if sound == 'None' else 'any' if sound == 'Mic' else 'tone')
+
+
+print('Android', sh('getprop ro.build.version.release').strip())
+for apk in sys.argv[1:]:
+    r = adb('install', '-r', '-g', apk)
+    if 'Success' not in r: raise SystemExit('FAIL install: ' + r)
+sh('settings put system screen_off_timeout 1800000; input keyevent 82; media volume --stream 3 --set 10')
+adb('logcat', '-c')
+try:
+    record_from_app('Phone', 'phone', True)
+    record_from_app('Both', 'both', False)
+    record_from_app('Mic', 'mic', False)
+    record_from_app('None', 'silent', False)
+
+    before = files()
+    sh(f'cmd statusbar add-tile {TILE}'); time.sleep(2)
+    tone(); time.sleep(1)
+    sh(f'cmd statusbar click-tile {TILE}')
+    t0 = consent()
+    time.sleep(10)
+    sh('cmd statusbar expand-settings'); time.sleep(2); shot('6-tile'); sh('cmd statusbar collapse'); time.sleep(1)
+    sh(f'cmd statusbar click-tile {TILE}')
+    length = time.time() - t0
+    check(new_file(before, 'tile'), 'tile', length - 6.5, length - 2.5, None)
+    log = adb('logcat', '-d')
+    if re.search(r'FATAL EXCEPTION[\s\S]{0,300}' + re.escape(PKG), log): raise SystemExit('FAIL: the app crashed')
+    print('ALL PASSED')
+finally:
+    with open(f'{OUT}/logcat.txt', 'w') as f: f.write(adb('logcat', '-d'))
