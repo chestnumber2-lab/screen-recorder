@@ -8,7 +8,9 @@ cd "$(dirname "$0")"
 P=${1:-.}; OUT=${2:-ScreenRecorder.apk}; M=$P/app/src/main; B=build/$(basename "$OUT" .apk)
 if [ -n "$ANDROID_HOME" ]; then
   ANDROID_JAR=${ANDROID_JAR:-$ANDROID_HOME/platforms/android-34/android.jar}
-  PATH=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | grep -v -- -rc | sort -V | head -1):$PATH
+  # newest build-tools that still has aapt (d8 in 34.0.0 crashes on classes from newer JDKs)
+  T=$(ls "$ANDROID_HOME"/build-tools/*/aapt | grep -v -- -rc | sort -V | tail -1)
+  PATH=$(dirname "$T"):$PATH
 fi
 rm -rf "$B"; mkdir -p "$B/gen" "$B/classes"
 RES=(); [ -d "$M/res" ] && RES=(-S "$M/res")
