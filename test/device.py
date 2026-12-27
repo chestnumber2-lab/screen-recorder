@@ -65,7 +65,11 @@ def files(): return set(l for l in sh(f'ls "{DIR}"').splitlines() if l.endswith(
 
 
 def new_file(before, name):
-    for _ in range(40):
+    for _ in range(60):
+        # Android 10 lists the file while it is still being written, so wait for the recorder to finish.
+        if 'RecorderService' in sh(f'dumpsys activity services {PKG}'):
+            time.sleep(0.5)
+            continue
         f = files() - before
         if f: break
         time.sleep(0.5)
@@ -81,7 +85,7 @@ def check(path, name, lo, hi, sound):
     v = st['video']; dur = float(v['start_time']) + float(v['duration'])
     err = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'null', '-'], capture_output=True).stderr.decode()
     # ffmpeg's null output complains when frames are closer than its own clock step; that is not a file error
-    err = '\n'.join(l for l in err.splitlines() if 'monotonically' not in l)
+    err = '\n'.join(l for l in err.splitlines() if 'monotonically' not in l and 'Last message repeated' not in l)
     times = [float(x) for x in subprocess.check_output(
         ['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', path]
     ).decode().replace(',', '').split()]
@@ -111,8 +115,9 @@ def record_from_app(sound, name, pause):
     if pause: shot('1-idle')
     tap('start recording')
     t0 = consent()
-    time.sleep(1.6)
-    if pause: shot('2-countdown')
+    if pause:
+        for i in range(6): shot(f'2-countdown-{i}')
+    else: time.sleep(1.6)
     tone()
     time.sleep(6)
     if pause:
