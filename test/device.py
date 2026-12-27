@@ -78,8 +78,10 @@ def check(path, name, lo, hi, sound):
     p = json.loads(subprocess.check_output(
         ['ffprobe', '-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', path]))
     st = {s['codec_type']: s for s in p['streams']}
-    v = st['video']; dur = float(v['duration'])
+    v = st['video']; dur = float(v['start_time']) + float(v['duration'])
     err = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'null', '-'], capture_output=True).stderr.decode()
+    # ffmpeg's null output complains when frames are closer than its own clock step; that is not a file error
+    err = '\n'.join(l for l in err.splitlines() if 'monotonically' not in l)
     times = [float(x) for x in subprocess.check_output(
         ['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', path]
     ).decode().replace(',', '').split()]

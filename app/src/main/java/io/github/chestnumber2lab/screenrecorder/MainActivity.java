@@ -112,8 +112,8 @@ public class MainActivity extends Activity {
         int state = RecorderService.state;
         boolean idle = state == RecorderService.IDLE;
         long s = RecorderService.elapsedMs() / 1000;
-        if (state == RecorderService.COUNTDOWN) timer.setText("Starting");
-        else timer.setText(s >= 3600
+        if (state == RecorderService.COUNTDOWN) show(timer, "Starting");
+        else show(timer, s >= 3600
                 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
                 : String.format(Locale.US, "%02d:%02d", s / 60, s % 60));
         button.setRecording(!idle);
@@ -134,11 +134,14 @@ public class MainActivity extends Activity {
 
         boolean canPause = state == RecorderService.RECORDING || state == RecorderService.PAUSED;
         boolean canPlay = idle && RecorderService.prefs(this).contains("last");
-        action.setText(state == RecorderService.PAUSED ? "Resume" : canPause ? "Pause" : "Play last recording");
+        show(action, state == RecorderService.PAUSED ? "Resume" : canPause ? "Pause" : "Play last recording");
         action.setVisibility(canPause || canPlay ? View.VISIBLE : View.INVISIBLE);
         addTile.setVisibility(Build.VERSION.SDK_INT >= 33 && idle
                 && !RecorderService.prefs(this).contains("tile") ? View.VISIBLE : View.INVISIBLE);
     }
+
+    /** Setting unchanged text would still redraw and disturb screen readers. */
+    private static void show(TextView t, String s) { if (!s.contentEquals(t.getText())) t.setText(s); }
 
     private void askForTile() {
         if (Build.VERSION.SDK_INT < 33) return;

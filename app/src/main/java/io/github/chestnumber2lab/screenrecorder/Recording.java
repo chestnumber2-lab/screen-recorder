@@ -327,6 +327,7 @@ class Recording extends Thread {
             return false;
         }
         needKeyFrame = false;
+        if (lastVideoPts < 0) t = 0; // the encoder's first frame can come late: show it from the start
         info.presentationTimeUs = lastVideoPts = Math.max(t, lastVideoPts + 1);
         return true;
     }
