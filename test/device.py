@@ -25,7 +25,7 @@ def shot(name):
 
 def nodes():
     # The counter in the test app never idles, so uiautomator can need several tries.
-    for _ in range(4):
+    for _ in range(6):
         sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml')
         x = sh('cat /sdcard/ui.xml')
         if '<hierarchy' in x: return list(ET.fromstring(x[x.index('<?xml'):]).iter('node'))
@@ -119,6 +119,7 @@ def check(path, name, sound):
         print('  emulator stalls', stalls, 'frames per second',
               [sum(i <= t < i + 1 for t in times) for i in range(int(dur))])
         if gap > max(stalls + [0]) + 1.5: bad.append(f'picture froze for {gap:.1f}s')
+    if at == 0 and gap > 1.8: bad.append(f'no picture for the first {gap:.1f}s')
     if bool(sound) != ('audio' in st): bad.append('wrong tracks')
     if 'audio' in st:
         if abs(float(st['audio']['duration']) - dur) > 0.4: bad.append('sound and picture differ in length')
@@ -174,7 +175,7 @@ try:
     record_from_app('Mic', 'mic', False)
     record_from_app('None', 'silent', False)
 
-    for i in range(4): record_from_app('None', f'start{i}', False)
+    for i in range(6): record_from_app('None', f'start{i}', False)
 
     before = files()
     sh(f'cmd statusbar add-tile {TILE}'); time.sleep(2)

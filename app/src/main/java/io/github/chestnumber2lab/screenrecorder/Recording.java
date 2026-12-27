@@ -162,19 +162,30 @@ class Recording extends Thread {
 
     long elapsedMs() { return time.elapsed(nowUs()) / 1000; }
 
-    void pause() {
+    synchronized void pause() {
         if (ending) return;
         time.pause(nowUs());
         Log.i(TAG, "clock hold");
         display.setSurface(null);
     }
 
-    void unpause() {
+    synchronized void unpause() {
         if (ending) return;
         time.resume(nowUs());
         Log.i(TAG, "clock go");
         askForKeyFrame(); // so the picture restarts at once
         // Reattaching makes Android redraw the screen, so there is a frame even if nothing moves.
+        display.setSurface(surface);
+    }
+
+    /**
+     * Android 13 and 14 sometimes don't start mirroring the screen until some window changes.
+     * If no picture has come, detach and reattach the surface, which makes them start.
+     */
+    private synchronized void nudge() {
+        if (ending || time.isPaused()) return;
+        Log.w(TAG, "no picture yet, restarting the display");
+        display.setSurface(null);
         display.setSurface(surface);
     }
 
@@ -190,8 +201,13 @@ class Recording extends Thread {
         boolean failed = false;
         try {
             int n = 0;
+            long nudgeAt = startedAt + 500000;
             while (!ending) {
                 pump(false);
+                if (!sawFrame && nowUs() > nudgeAt) {
+                    nudge();
+                    nudgeAt = nowUs() + 700000;
+                }
                 if (bytes > maxBytes || (++n % 200 == 0 && RecorderService.freeSpace() < RecorderService.KEEP_FREE / 2))
                     end("Size or storage limit reached. Recording saved.");
                 sleep(8);
