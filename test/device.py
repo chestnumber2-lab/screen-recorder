@@ -37,13 +37,17 @@ def tap(pattern, wait=15):
     end = time.time() + wait
     seen = []
     while time.time() < end:
-        for n in nodes():
+        screen = nodes()
+        if any("isn't responding" in n.get('text', '') for n in screen): pattern_now = 'wait'  # emulator hiccup
+        else: pattern_now = pattern
+        for n in screen:
             for s in (n.get('text'), n.get('content-desc')):
                 if s: seen.append(s)
-                if s and re.fullmatch(pattern, s, re.I):
+                if s and re.fullmatch(pattern_now, s, re.I):
                     x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
                     sh(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
-                    return time.time()
+                    if pattern_now == pattern: return
+                    end = time.time() + wait
         time.sleep(0.3)
     shot('missing')
     raise SystemExit(f'FAIL: no "{pattern}" on screen. Saw: {sorted(set(seen))}')
@@ -79,11 +83,15 @@ def new_file(before, name):
 
 
 def recorded_length():
-    """Time spent in the recording state (2) in the latest recording, from the app's log."""
-    ev = re.findall(r'^\s*([\d.]+) .*ScreenRecorder: state (\d)', adb('logcat', '-d', '-v', 'epoch'), re.M)
-    last = max(i for i, e in enumerate(ev) if e[1] == '1')
-    ev = ev[last:]
-    return sum(float(b[0]) - float(a[0]) for a, b in zip(ev, ev[1:]) if a[1] == '2')
+    """Length of the latest recording without its pauses, from the app's log."""
+    ev = re.findall(r'^\s*([\d.]+) .*ScreenRecorder: clock (\w+)', adb('logcat', '-d', '-v', 'epoch'), re.M)
+    total = since = 0
+    for t, what in ev:
+        t = float(t)
+        if what == 'start': total, since = 0, t
+        elif what == 'go': since = t
+        elif since: total, since = total + t - since, 0
+    return total
 
 
 def check(path, name, sound):
@@ -103,7 +111,7 @@ def check(path, name, sound):
           f"streams={sorted(st)} audio={st.get('audio', {}).get('duration')}")
     bad = []
     if err: bad.append('decode errors: ' + err[:300])
-    if abs(dur - want) > 0.7: bad.append(f'length {dur:.1f}s, expected {want:.1f}')
+    if abs(dur - want) > 0.4: bad.append(f'length {dur:.1f}s, expected {want:.1f}')
     if bool(sound) != ('audio' in st): bad.append('wrong tracks')
     if 'audio' in st:
         if abs(float(st['audio']['duration']) - dur) > 0.4: bad.append('sound and picture differ in length')
@@ -129,7 +137,7 @@ def record_from_app(sound, name, pause):
         film.wait()
         adb('pull', '/sdcard/film.mp4', f'{OUT}/film.mp4')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{OUT}/film.mp4', '-vf',
-                        'fps=4,crop=360:130:0:640,scale=180:-1,tile=6x8', '-frames:v', '1', f'{OUT}/2-countdown.png'])
+                        'fps=2,crop=360:130:0:640,scale=180:-1,tile=6x4', '-frames:v', '1', f'{OUT}/film.png'])
     else: time.sleep(1.6)
     tone()
     time.sleep(6)

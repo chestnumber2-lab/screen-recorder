@@ -92,6 +92,7 @@ class Recording extends Thread {
             if (mic != null && mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
                 throw new IOException("Microphone busy");
             time.start(nowUs());
+            Log.i(TAG, "clock start"); // test/device.py checks video lengths against these lines
             display = projection.createVirtualDisplay(TAG, size[0], size[1], screen.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null);
         } catch (IOException e) {
@@ -163,12 +164,14 @@ class Recording extends Thread {
     void pause() {
         if (ending) return;
         time.pause(nowUs());
+        Log.i(TAG, "clock hold");
         display.setSurface(null);
     }
 
     void unpause() {
         if (ending) return;
         time.resume(nowUs());
+        Log.i(TAG, "clock go");
         // Reattaching makes Android redraw the screen, so there is a frame even if nothing moves.
         display.setSurface(surface);
     }
@@ -177,6 +180,7 @@ class Recording extends Thread {
         if (ending) return;
         endMessage = message;
         time.pause(nowUs());
+        Log.i(TAG, "clock end");
         ending = true;
     }
 
