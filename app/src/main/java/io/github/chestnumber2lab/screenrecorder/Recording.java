@@ -316,6 +316,8 @@ class Recording extends Thread {
             // Frames should carry this clock's time; correct for phones that use another one.
             // A right time lies between the start and now, however slowly the encoder got going.
             long now = nowUs(), stamp = info.presentationTimeUs;
+            Log.i(TAG, "first frame drawn at " + (stamp - startedAt) / 1000 + " ms, encoded at "
+                    + (now - startedAt) / 1000 + " ms");
             if (stamp < startedAt - 1000000 || stamp > now + 1000000) {
                 clockOffset = now - stamp;
                 Log.w(TAG, "frame clock differs by " + clockOffset);

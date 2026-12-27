@@ -58,7 +58,7 @@ def app():
     time.sleep(0.8)
 
 
-def consent(): return tap(r'start now|start|share screen|start recording')
+def consent(): return tap(r'start now|start|share screen')
 
 
 def tone():
@@ -174,6 +174,8 @@ try:
     record_from_app('Mic', 'mic', False)
     record_from_app('None', 'silent', False)
 
+    for i in range(4): record_from_app('None', f'start{i}', False)
+
     before = files()
     sh(f'cmd statusbar add-tile {TILE}'); time.sleep(2)
     tone(); time.sleep(1)
@@ -187,4 +189,7 @@ try:
     if re.search(r'FATAL EXCEPTION[\s\S]{0,300}' + re.escape(PKG), log): raise SystemExit('FAIL: the app crashed')
     print('ALL PASSED')
 finally:
-    with open(f'{OUT}/logcat.txt', 'w') as f: f.write(adb('logcat', '-d'))
+    log = adb('logcat', '-d')
+    with open(f'{OUT}/logcat.txt', 'w') as f: f.write(log)
+    print('\n'.join('APPLOG ' + l[:240] for l in log.splitlines()
+                    if re.search(r'ScreenRecorder: |Tone +: stall|FATAL|ANR in', l)))
