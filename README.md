@@ -16,7 +16,7 @@ Calls, and apps that block it, can't be recorded with phone sound. A recording s
 | File | What it does |
 |---|---|
 | `MainActivity` | the one screen |
-| `CaptureActivity` | invisible: permissions and the screen-capture prompt |
+| `CaptureActivity` | see-through: permissions, the screen-capture prompt and the countdown number |
 | `RecorderTile` | Quick Settings tile |
 | `RecorderService` | countdown, notification, saving. `COUNT_FROM` sets the countdown |
 | `Recording` | the engine: encoders and MP4 writing. Quality is set in `openVideo` |

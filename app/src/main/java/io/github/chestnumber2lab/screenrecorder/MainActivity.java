@@ -55,7 +55,8 @@ public class MainActivity extends Activity {
         button.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (RecorderService.state == RecorderService.IDLE)
-                    startActivity(new Intent(MainActivity.this, CaptureActivity.class));
+                    startActivity(new Intent(MainActivity.this, CaptureActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 else RecorderService.send(MainActivity.this, RecorderService.STOP);
             }
         });
@@ -104,6 +105,13 @@ public class MainActivity extends Activity {
         root.addView(addTile, new LinearLayout.LayoutParams(-2, -2));
         setContentView(root);
     }
+
+    private static MainActivity visible;
+    @Override protected void onStart() { super.onStart(); visible = this; }
+    @Override protected void onStop() { if (visible == this) visible = null; super.onStop(); }
+
+    /** Leaves the screen to whatever was open before, so the video doesn't start with this app. */
+    static void stepAside() { if (visible != null) visible.moveTaskToBack(true); }
 
     @Override protected void onResume() { super.onResume(); handler.post(tick); }
     @Override protected void onPause() { handler.removeCallbacks(tick); super.onPause(); }

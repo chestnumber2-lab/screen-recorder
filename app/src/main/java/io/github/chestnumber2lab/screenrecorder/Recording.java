@@ -172,6 +172,7 @@ class Recording extends Thread {
         if (ending) return;
         time.resume(nowUs());
         Log.i(TAG, "clock go");
+        askForKeyFrame(); // so the picture restarts at once
         // Reattaching makes Android redraw the screen, so there is a frame even if nothing moves.
         display.setSurface(surface);
     }
@@ -324,9 +325,7 @@ class Recording extends Thread {
         if (needKeyFrame && !key) {
             if (nowUs() - lastSyncAsk > 200000) {
                 lastSyncAsk = nowUs();
-                Bundle b = new Bundle();
-                b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
-                video.setParameters(b);
+                askForKeyFrame();
             }
             return false;
         }
@@ -334,6 +333,14 @@ class Recording extends Thread {
         if (lastVideoPts < 0) t = 0; // the encoder's first frame can come late: show it from the start
         info.presentationTimeUs = lastVideoPts = Math.max(t, lastVideoPts + 1);
         return true;
+    }
+
+    private void askForKeyFrame() {
+        Bundle b = new Bundle();
+        b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+        try {
+            video.setParameters(b);
+        } catch (IllegalStateException e) { Log.w(TAG, "encoder already closed", e); }
     }
 
     private void startMuxer() {

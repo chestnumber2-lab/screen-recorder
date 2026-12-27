@@ -20,7 +20,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Invisible: asks for permissions and screen access, then gets out of the way. -->
+        <!-- See-through: permissions, screen access, countdown number. -->
         <activity android:name=".CaptureActivity" android:exported="false" android:theme="@style/Invisible"
             android:taskAffinity="" android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density" />

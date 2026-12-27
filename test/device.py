@@ -86,6 +86,7 @@ def recorded_length():
     """Length of the latest recording without its pauses, from the app's log."""
     ev = re.findall(r'^\s*([\d.]+) .*ScreenRecorder: clock (\w+)', adb('logcat', '-d', '-v', 'epoch'), re.M)
     total = since = 0
+    print('  clock', [(w, round(float(t) - float(ev[-1][0]), 1)) for t, w in ev[-4:]])
     for t, what in ev:
         t = float(t)
         if what == 'start': total, since = 0, t
@@ -106,8 +107,8 @@ def check(path, name, sound):
     times = [float(x) for x in subprocess.check_output(
         ['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', path]
     ).decode().replace(',', '').split()]
-    gap = max([b - a for a, b in zip(times, times[1:])] or [0])
-    print(f"{name}: {v['width']}x{v['height']} {dur:.1f}s frames={v['nb_read_frames']} longest gap {gap:.2f}s "
+    gap, at = max([(b - a, a) for a, b in zip(times, times[1:])] or [(0, 0)])
+    print(f"{name}: {v['width']}x{v['height']} {dur:.1f}s frames={v['nb_read_frames']} longest gap {gap:.2f}s at {at:.1f}s "
           f"streams={sorted(st)} audio={st.get('audio', {}).get('duration')}")
     bad = []
     if err: bad.append('decode errors: ' + err[:300])
@@ -137,7 +138,7 @@ def record_from_app(sound, name, pause):
         film.wait()
         adb('pull', '/sdcard/film.mp4', f'{OUT}/film.mp4')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{OUT}/film.mp4', '-vf',
-                        'fps=2,crop=360:130:0:640,scale=180:-1,tile=6x4', '-frames:v', '1', f'{OUT}/film.png'])
+                        'fps=2,scale=120:-1,tile=9x3', '-frames:v', '1', f'{OUT}/film.png'])
     else: time.sleep(1.6)
     tone()
     time.sleep(6)

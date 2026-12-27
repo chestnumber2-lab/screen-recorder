@@ -46,14 +46,15 @@ public class RecorderService extends Service {
     private static final int ID_REC = 1, ID_SAVED = 2;
 
     static volatile int state = IDLE;
+    /** Seconds left before recording starts. */
+    static volatile int count;
     private static volatile Recording recording;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MediaProjection projection;
     private ParcelFileDescriptor file;
     private Uri uri;
-    private int sound, count;
-    private Toast countToast;
+    private int sound;
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("app", MODE_PRIVATE); }
 
@@ -86,16 +87,9 @@ public class RecorderService extends Service {
 
     private final Runnable countdown = new Runnable() {
         @Override public void run() {
-            if (countToast != null) countToast.cancel();
-            if (count == 0) {
-                countToast = null;
-                handler.postDelayed(begin, 500); // let the last number fade so it isn't in the video
-                return;
-            }
-            countToast = Toast.makeText(RecorderService.this, "Recording in " + count, Toast.LENGTH_SHORT);
-            countToast.show();
-            count--;
-            handler.postDelayed(this, 900);
+            count--; // CaptureActivity shows this number
+            // At zero, leave a moment for the number to disappear so it isn't in the video.
+            handler.postDelayed(count == 0 ? begin : this, count == 0 ? 500 : 1000);
         }
     };
 
@@ -115,6 +109,7 @@ public class RecorderService extends Service {
     }
 
     private void start(Intent intent) {
+        count = COUNT_FROM;
         setState(COUNTDOWN);
         sound = intent.getIntExtra("sound", Recording.NONE);
         try {
@@ -136,8 +131,7 @@ public class RecorderService extends Service {
             complete(false, "Could not start recording");
             return;
         }
-        count = COUNT_FROM;
-        handler.postDelayed(countdown, 400); // after the permission dialog has slid away
+        handler.postDelayed(countdown, 1300); // a little longer: the permission dialog is still sliding away
     }
 
     private void beginRecording() {
@@ -187,7 +181,6 @@ public class RecorderService extends Service {
     private void complete(boolean playable, String message) {
         if (state == IDLE) return;
         handler.removeCallbacksAndMessages(null);
-        if (countToast != null) { countToast.cancel(); countToast = null; }
         recording = null;
         if (projection != null) {
             projection.unregisterCallback(onProjectionEnd);
