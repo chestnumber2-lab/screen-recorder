@@ -49,7 +49,7 @@ class Recording extends Thread {
     private Surface surface;
     private VirtualDisplay display;
     private int videoTrack = -1, audioTrack = -1;
-    private long clockOffset, lastVideoPts = -1, lastAudioPts = -1, lastSyncAsk;
+    private long startedAt, clockOffset, lastVideoPts = -1, lastAudioPts = -1, lastSyncAsk;
     private boolean sawFrame, needKeyFrame, videoDone, audioDone;
 
     private AudioRecord mic, phone;
@@ -91,7 +91,8 @@ class Recording extends Thread {
             if (phone != null) phone.startRecording();
             if (mic != null && mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
                 throw new IOException("Microphone busy");
-            time.start(nowUs());
+            startedAt = nowUs();
+            time.start(startedAt);
             Log.i(TAG, "clock start"); // test/device.py checks video lengths against these lines
             display = projection.createVirtualDisplay(TAG, size[0], size[1], screen.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null);
@@ -313,8 +314,12 @@ class Recording extends Thread {
         if (!sawFrame) {
             sawFrame = true;
             // Frames should carry this clock's time; correct for phones that use another one.
-            long off = nowUs() - info.presentationTimeUs;
-            if (Math.abs(off) > 2000000) clockOffset = off;
+            // A right time lies between the start and now, however slowly the encoder got going.
+            long now = nowUs(), stamp = info.presentationTimeUs;
+            if (stamp < startedAt - 1000000 || stamp > now + 1000000) {
+                clockOffset = now - stamp;
+                Log.w(TAG, "frame clock differs by " + clockOffset);
+            }
         }
         long t = time.map(info.presentationTimeUs + clockOffset);
         boolean key = (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;

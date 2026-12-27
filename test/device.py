@@ -113,6 +113,12 @@ def check(path, name, sound):
     bad = []
     if err: bad.append('decode errors: ' + err[:300])
     if abs(dur - want) > 0.4: bad.append(f'length {dur:.1f}s, expected {want:.1f}')
+    if name == 'tile':  # the counter runs throughout, so the picture must keep moving
+        log = adb('logcat', '-d')
+        stalls = [int(x) / 1000 for x in re.findall(r'Tone\s*: stall (\d+)', log[log.rfind('clock start'):])]
+        print('  emulator stalls', stalls, 'frames per second',
+              [sum(i <= t < i + 1 for t in times) for i in range(int(dur))])
+        if gap > max(stalls + [0]) + 1.5: bad.append(f'picture froze for {gap:.1f}s')
     if bool(sound) != ('audio' in st): bad.append('wrong tracks')
     if 'audio' in st:
         if abs(float(st['audio']['duration']) - dur) > 0.4: bad.append('sound and picture differ in length')
@@ -138,7 +144,7 @@ def record_from_app(sound, name, pause):
         film.wait()
         adb('pull', '/sdcard/film.mp4', f'{OUT}/film.mp4')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{OUT}/film.mp4', '-vf',
-                        'fps=2,scale=120:-1,tile=9x3', '-frames:v', '1', f'{OUT}/film.png'])
+                        'fps=2,scale=120:-1,tile=8x2', '-frames:v', '1', f'{OUT}/film.png'])
     else: time.sleep(1.6)
     tone()
     time.sleep(6)
@@ -173,7 +179,7 @@ try:
     tone(); time.sleep(1)
     sh(f'cmd statusbar click-tile {TILE}')
     consent()
-    time.sleep(10)
+    time.sleep(14)
     sh('cmd statusbar expand-settings'); time.sleep(2); shot('6-tile'); sh('cmd statusbar collapse'); time.sleep(1)
     sh(f'cmd statusbar click-tile {TILE}')
     check(new_file(before, 'tile'), 'tile', None)

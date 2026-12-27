@@ -12,6 +12,7 @@ import android.widget.TextView;
 public class ToneActivity extends Activity {
     private volatile boolean on = true;
     private int n;
+    private long last;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -21,6 +22,10 @@ public class ToneActivity extends Activity {
         t.post(new Runnable() {
             @Override public void run() {
                 if (!on) return;
+                long now = android.os.SystemClock.uptimeMillis();
+                // Lets the test tell a stalled emulator from a stalled recorder.
+                if (last > 0 && now - last > 700) android.util.Log.i("Tone", "stall " + (now - last));
+                last = now;
                 t.setText(String.valueOf(n++));
                 t.setBackgroundColor(Color.HSVToColor(new float[] {n * 7 % 360, 0.6f, 0.8f}));
                 t.postDelayed(this, 50);
