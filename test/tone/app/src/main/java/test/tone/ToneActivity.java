@@ -1,4 +1,4 @@
-package tone;
+package test.tone;
 
 import android.app.Activity;
 import android.graphics.Color;

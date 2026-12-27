@@ -58,7 +58,7 @@ def consent(): return tap(r'start now|start|share screen|start recording')
 
 
 def tone():
-    sh('am start -n tone/.ToneActivity')
+    sh('am start -n test.tone/.ToneActivity')
 
 
 def files(): return set(l for l in sh(f'ls "{DIR}"').splitlines() if l.endswith('.mp4') and not l.startswith('.'))
