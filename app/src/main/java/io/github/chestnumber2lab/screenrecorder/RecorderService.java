@@ -220,6 +220,7 @@ public class RecorderService extends Service {
 
     private void setState(int s) {
         state = s;
+        Log.i(TAG, "state " + s); // test/device.py reads these to check video lengths
         try {
             TileService.requestListeningState(this, new ComponentName(this, RecorderTile.class));
         } catch (RuntimeException e) { Log.w(TAG, "tile", e); }

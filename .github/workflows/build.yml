@@ -54,7 +54,7 @@ jobs:
           profile: pixel_5
           script: python3 -u test/device.py ScreenRecorder.apk Tone.apk
       - if: always()
-        run: for f in test/out/*.png; do ffmpeg -v error -y -i "$f" -vf scale=300:-1 -q:v 8 s.jpg && echo "SHOT ${{ matrix.api }} $(basename $f .png) $(base64 -w0 s.jpg)"; done
+        run: for f in test/out/*.png; do ffmpeg -v error -y -i "$f" -vf scale='min(iw,1080)*if(gt(iw/ih,0.7),1,0.28)':-1 -q:v 8 s.jpg && echo "SHOT ${{ matrix.api }} $(basename $f .png) $(base64 -w0 s.jpg)"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

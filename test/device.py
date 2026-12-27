@@ -78,7 +78,16 @@ def new_file(before, name):
     return f'{OUT}/{name}.mp4'
 
 
-def check(path, name, lo, hi, sound):
+def recorded_length():
+    """Time spent in the recording state (2) in the latest recording, from the app's log."""
+    ev = re.findall(r'^\s*([\d.]+) .*ScreenRecorder: state (\d)', adb('logcat', '-d', '-v', 'epoch'), re.M)
+    last = max(i for i, e in enumerate(ev) if e[1] == '1')
+    ev = ev[last:]
+    return sum(float(b[0]) - float(a[0]) for a, b in zip(ev, ev[1:]) if a[1] == '2')
+
+
+def check(path, name, sound):
+    want = recorded_length()
     p = json.loads(subprocess.check_output(
         ['ffprobe', '-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', path]))
     st = {s['codec_type']: s for s in p['streams']}
@@ -94,7 +103,7 @@ def check(path, name, lo, hi, sound):
           f"streams={sorted(st)} audio={st.get('audio', {}).get('duration')}")
     bad = []
     if err: bad.append('decode errors: ' + err[:300])
-    if not lo <= dur <= hi: bad.append(f'length {dur:.1f}s, expected {lo:.1f} to {hi:.1f}')
+    if abs(dur - want) > 0.7: bad.append(f'length {dur:.1f}s, expected {want:.1f}')
     if bool(sound) != ('audio' in st): bad.append('wrong tracks')
     if 'audio' in st:
         if abs(float(st['audio']['duration']) - dur) > 0.4: bad.append('sound and picture differ in length')
@@ -114,30 +123,34 @@ def record_from_app(sound, name, pause):
     app(); tap(sound); time.sleep(0.4)
     if pause: shot('1-idle')
     tap('start recording')
-    t0 = consent()
+    if pause: film = subprocess.Popen(['adb', 'shell', 'screenrecord --size 360x780 --time-limit 12 /sdcard/film.mp4'])
+    consent()
     if pause:
-        for i in range(6): shot(f'2-countdown-{i}')
+        film.wait()
+        adb('pull', '/sdcard/film.mp4', f'{OUT}/film.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{OUT}/film.mp4', '-vf',
+                        'fps=4,crop=360:130:0:640,scale=180:-1,tile=6x8', '-frames:v', '1', f'{OUT}/2-countdown.png'])
     else: time.sleep(1.6)
     tone()
     time.sleep(6)
     if pause:
         app(); shot('3-recording')
-        p = tap('pause'); time.sleep(6); shot('4-paused'); r = tap('resume')
+        tap('pause'); time.sleep(6); shot('4-paused'); tap('resume')
         tone(); time.sleep(3)
         sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('5-notification')
         sh('cmd statusbar collapse')
     app()
-    t1 = tap('stop recording')
-    length = t1 - t0 - (r - p if pause else 0)
+    tap('stop recording')
     path = new_file(before, name)
-    # countdown takes about 3.6 s after consent; taps have a little delay
-    check(path, name, length - 6.5, length - 2.5, None if sound == 'None' else 'any' if sound == 'Mic' else 'tone')
+    check(path, name, None if sound == 'None' else 'any' if sound == 'Mic' else 'tone')
 
 
 print('Android', sh('getprop ro.build.version.release').strip())
 for apk in sys.argv[1:]:
     r = adb('install', '-r', '-g', apk)
     if 'Success' not in r: raise SystemExit('FAIL install: ' + r)
+time.sleep(20)  # a freshly booted emulator is still busy
+sh('settings put global hide_error_dialogs 1')
 sh('settings put system screen_off_timeout 1800000; input keyevent 82; media volume --stream 3 --set 10')
 adb('logcat', '-c')
 try:
@@ -150,12 +163,11 @@ try:
     sh(f'cmd statusbar add-tile {TILE}'); time.sleep(2)
     tone(); time.sleep(1)
     sh(f'cmd statusbar click-tile {TILE}')
-    t0 = consent()
+    consent()
     time.sleep(10)
     sh('cmd statusbar expand-settings'); time.sleep(2); shot('6-tile'); sh('cmd statusbar collapse'); time.sleep(1)
     sh(f'cmd statusbar click-tile {TILE}')
-    length = time.time() - t0
-    check(new_file(before, 'tile'), 'tile', length - 6.5, length - 2.5, None)
+    check(new_file(before, 'tile'), 'tile', None)
     log = adb('logcat', '-d')
     if re.search(r'FATAL EXCEPTION[\s\S]{0,300}' + re.escape(PKG), log): raise SystemExit('FAIL: the app crashed')
     print('ALL PASSED')
